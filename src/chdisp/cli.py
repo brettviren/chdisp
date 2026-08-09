@@ -1,6 +1,6 @@
 import click
 
-from . import config, displays
+from . import config, displays, layout
 
 CONTEXT_SETTINGS = {"help_option_names": ["-h", "--help"]}
 
@@ -95,3 +95,78 @@ def config_cmd(ctx: click.Context, dry_run: bool) -> None:
 
     config.save_document(path, doc)
     click.echo(f"Wrote {path}")
+
+
+@main.command("apply")
+@click.argument("profile_name", required=False)
+@click.option(
+    "--dry-run", is_flag=True, help="Print the xrandr command without running it."
+)
+@click.pass_context
+def apply_cmd(ctx: click.Context, profile_name: str | None, dry_run: bool) -> None:
+    """Apply PROFILE_NAME: position connected displays per its constraints."""
+    path = config.resolve_config_path(ctx.obj.get("config_path"))
+    doc = config.load_document(path)
+
+    try:
+        profiles = config.parse_profiles(doc)
+    except config.ConfigError as exc:
+        raise click.ClickException(str(exc))
+
+    if profile_name is None:
+        click.echo(ctx.get_help())
+        click.echo()
+        if profiles:
+            click.echo("Available profiles: " + ", ".join(sorted(profiles)))
+        else:
+            click.echo(f"No profiles defined in {path}. Run 'chdisp config' to seed examples.")
+        return
+
+    if profile_name not in profiles:
+        known = ", ".join(sorted(profiles)) or "none"
+        raise click.ClickException(
+            f"no such profile {profile_name!r} in {path} (known profiles: {known})"
+        )
+
+    host = config.hostname()
+    host_displays = config.parse_host_displays(doc, host)
+    if not host_displays:
+        raise click.ClickException(
+            f"no display mapping for host {host!r} in {path}; run 'chdisp config' first"
+        )
+
+    try:
+        outputs = displays.list_displays()
+    except displays.XrandrError as exc:
+        raise click.ClickException(str(exc))
+
+    try:
+        planned, warnings = layout.resolve_profile(profiles[profile_name], host_displays, outputs)
+    except layout.LayoutError as exc:
+        raise click.ClickException(str(exc))
+
+    for warning in warnings:
+        click.echo(f"warning: {warning}", err=True)
+
+    args = []
+    for pd in planned:
+        args += [
+            "--output", pd.output,
+            "--mode", f"{pd.resolution[0]}x{pd.resolution[1]}",
+            "--pos", f"{pd.position[0]}x{pd.position[1]}",
+        ]
+
+    if dry_run:
+        click.echo("xrandr " + " ".join(args))
+        return
+
+    try:
+        displays.apply_xrandr(args)
+    except displays.XrandrError as exc:
+        raise click.ClickException(str(exc))
+
+    for pd in planned:
+        click.echo(
+            f"{pd.logical_name} ({pd.output}): "
+            f"{pd.resolution[0]}x{pd.resolution[1]}+{pd.position[0]}+{pd.position[1]}"
+        )

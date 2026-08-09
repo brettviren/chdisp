@@ -144,3 +144,110 @@ def test_config_reports_xrandr_error(monkeypatch):
 
     assert result.exit_code != 0
     assert "xrandr not found" in result.output
+
+
+def write_config(path, text):
+    path.write_text(text)
+    return path
+
+
+PROJECTOR_CONFIG = """\
+[host.testhost.display]
+built-in = "eDP-1"
+external = "HDMI-1"
+
+[profile.projector]
+anchor = "built-in"
+
+[profile.projector.display.external]
+gravity = "north"
+"""
+
+
+def test_apply_no_args_lists_profiles(tmp_path, monkeypatch):
+    path = write_config(tmp_path / "config.toml", PROJECTOR_CONFIG)
+
+    result = CliRunner().invoke(main, ["--config", str(path), "apply"])
+
+    assert result.exit_code == 0
+    assert "Usage:" in result.output
+    assert "projector" in result.output
+
+
+def test_apply_unknown_profile_errors(tmp_path):
+    path = write_config(tmp_path / "config.toml", PROJECTOR_CONFIG)
+
+    result = CliRunner().invoke(main, ["--config", str(path), "apply", "bogus"])
+
+    assert result.exit_code != 0
+    assert "no such profile" in result.output
+    assert "projector" in result.output
+
+
+def test_apply_no_host_mapping_errors(tmp_path, monkeypatch):
+    path = write_config(tmp_path / "config.toml", "[profile.projector]\nanchor = 'built-in'\n")
+    monkeypatch.setattr(config, "hostname", lambda: "testhost")
+
+    result = CliRunner().invoke(main, ["--config", str(path), "apply", "projector"])
+
+    assert result.exit_code != 0
+    assert "no display mapping" in result.output
+
+
+def test_apply_dry_run_prints_xrandr_command_and_does_not_run(tmp_path, monkeypatch):
+    path = write_config(tmp_path / "config.toml", PROJECTOR_CONFIG)
+    monkeypatch.setattr(config, "hostname", lambda: "testhost")
+    monkeypatch.setattr(
+        displays,
+        "list_displays",
+        lambda: [make_display(), make_display(name="HDMI-1", primary=False, kind="external")],
+    )
+
+    def fail_if_called(args):
+        raise AssertionError("apply_xrandr should not run in --dry-run")
+
+    monkeypatch.setattr(displays, "apply_xrandr", fail_if_called)
+
+    result = CliRunner().invoke(main, ["--config", str(path), "apply", "projector", "--dry-run"])
+
+    assert result.exit_code == 0
+    assert "xrandr --output eDP-1" in result.output
+    assert "--output HDMI-1" in result.output
+
+
+def test_apply_runs_xrandr_and_warns_about_dropped_display(tmp_path, monkeypatch):
+    path = write_config(tmp_path / "config.toml", PROJECTOR_CONFIG)
+    monkeypatch.setattr(config, "hostname", lambda: "testhost")
+    # only the built-in is actually connected; HDMI-1 in the profile is not
+    monkeypatch.setattr(displays, "list_displays", lambda: [make_display()])
+
+    captured = {}
+    monkeypatch.setattr(displays, "apply_xrandr", lambda args: captured.setdefault("args", args))
+
+    result = CliRunner().invoke(main, ["--config", str(path), "apply", "projector"])
+
+    assert result.exit_code == 0
+    assert "warning:" in result.output
+    assert "external" in result.output
+    assert captured["args"] == ["--output", "eDP-1", "--mode", "1920x1080", "--pos", "0x0"]
+    assert "eDP-1" in result.output
+
+
+def test_apply_reports_xrandr_failure(tmp_path, monkeypatch):
+    path = write_config(tmp_path / "config.toml", PROJECTOR_CONFIG)
+    monkeypatch.setattr(config, "hostname", lambda: "testhost")
+    monkeypatch.setattr(
+        displays,
+        "list_displays",
+        lambda: [make_display(), make_display(name="HDMI-1", primary=False, kind="external")],
+    )
+
+    def raise_error(args):
+        raise displays.XrandrError("xrandr failed: boom")
+
+    monkeypatch.setattr(displays, "apply_xrandr", raise_error)
+
+    result = CliRunner().invoke(main, ["--config", str(path), "apply", "projector"])
+
+    assert result.exit_code != 0
+    assert "boom" in result.output
