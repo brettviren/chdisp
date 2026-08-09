@@ -1,0 +1,15 @@
+*~
+.direnv
+.envrc
+*.egg*
+__pycache__
+*.log
+log
+old
+cut
+build
+*.egg-info
+
+.claude
+.beads
+.venv

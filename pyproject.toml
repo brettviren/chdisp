@@ -1,0 +1,19 @@
+[project]
+name = "chdisp"
+version = "0.1.0"
+description = "Add your description here"
+readme = {file = "README.org", content-type = "text/org"}
+authors = [
+    { name = "Brett Viren", email = "brett.viren@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "click>=8.4.2",
+]
+
+[project.scripts]
+chdisp = "chdisp:main"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
