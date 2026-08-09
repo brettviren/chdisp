@@ -1,6 +1,6 @@
 from click.testing import CliRunner
 
-from chdisp import displays
+from chdisp import config, displays
 from chdisp.cli import main
 
 
@@ -73,6 +73,74 @@ def test_list_reports_xrandr_error(monkeypatch):
     monkeypatch.setattr(displays, "list_displays", raise_error)
 
     result = CliRunner().invoke(main, ["list"])
+
+    assert result.exit_code != 0
+    assert "xrandr not found" in result.output
+
+
+def test_config_writes_primed_file(tmp_path, monkeypatch):
+    outputs = [make_display(), make_display(name="HDMI-1", primary=False, kind="external")]
+    monkeypatch.setattr(displays, "list_displays", lambda: outputs)
+    monkeypatch.setattr(config, "hostname", lambda: "testhost")
+    path = tmp_path / "config.toml"
+
+    result = CliRunner().invoke(main, ["--config", str(path), "config"])
+
+    assert result.exit_code == 0
+    assert "Added" in result.output
+    assert path.exists()
+    doc = config.load_document(path)
+    assert config.parse_host_displays(doc, "testhost") == {
+        "built-in": "eDP-1",
+        "external": "HDMI-1",
+    }
+    assert "projector" in config.parse_profiles(doc)
+
+
+def test_config_dry_run_does_not_write(tmp_path, monkeypatch):
+    monkeypatch.setattr(displays, "list_displays", lambda: [make_display()])
+    monkeypatch.setattr(config, "hostname", lambda: "testhost")
+    path = tmp_path / "config.toml"
+
+    result = CliRunner().invoke(main, ["--config", str(path), "config", "--dry-run"])
+
+    assert result.exit_code == 0
+    assert "Would add" in result.output
+    assert not path.exists()
+
+
+def test_config_second_run_reports_no_changes(tmp_path, monkeypatch):
+    monkeypatch.setattr(displays, "list_displays", lambda: [make_display()])
+    monkeypatch.setattr(config, "hostname", lambda: "testhost")
+    path = tmp_path / "config.toml"
+    runner = CliRunner()
+
+    runner.invoke(main, ["--config", str(path), "config"])
+    result = runner.invoke(main, ["--config", str(path), "config"])
+
+    assert result.exit_code == 0
+    assert "No changes" in result.output
+
+
+def test_config_uses_env_var_when_no_cli_option(tmp_path, monkeypatch):
+    monkeypatch.setattr(displays, "list_displays", lambda: [make_display()])
+    monkeypatch.setattr(config, "hostname", lambda: "testhost")
+    path = tmp_path / "config.toml"
+    monkeypatch.setenv(config.ENV_CONFIG_PATH, str(path))
+
+    result = CliRunner().invoke(main, ["config"])
+
+    assert result.exit_code == 0
+    assert path.exists()
+
+
+def test_config_reports_xrandr_error(monkeypatch):
+    def raise_error():
+        raise displays.XrandrError("xrandr not found; chdisp requires xrandr on X11")
+
+    monkeypatch.setattr(displays, "list_displays", raise_error)
+
+    result = CliRunner().invoke(main, ["config"])
 
     assert result.exit_code != 0
     assert "xrandr not found" in result.output
