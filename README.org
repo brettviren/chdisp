@@ -1,0 +1,6 @@
+#+title: Configure X11 display outputs
+
+This provides a simple CLI tool to configure X11 display outputs.  It's
+essentially xrandr with a configuration file.
+
+
