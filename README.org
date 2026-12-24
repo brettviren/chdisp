@@ -3,4 +3,14 @@
 This provides a simple CLI tool to configure X11 display outputs.  It's
 essentially xrandr with a configuration file.
 
+* Shell completion
 
+#+begin_src shell
+chdisp completions               # print code for the current shell
+chdisp completions -s fish       # ... for a given shell (bash, zsh, fish, powershell)
+chdisp completions -i            # install it where the shell finds it (bash, fish)
+chdisp completions -s zsh -o ~/.zfunc/_chdisp
+#+end_src
+
+For zsh, put =fpath+=~/.zfunc= before =compinit= in =~/.zshrc=.  An existing
+file is only overwritten with =-f/--force=.

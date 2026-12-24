@@ -1,6 +1,7 @@
 import click
 
 from . import config, displays, layout
+from .completions import add_completions
 
 CONTEXT_SETTINGS = {"help_option_names": ["-h", "--help"]}
 
@@ -20,6 +21,9 @@ def main(ctx: click.Context, config_path: str | None) -> None:
     ctx.obj["config_path"] = config_path
     if ctx.invoked_subcommand is None:
         click.echo(ctx.get_help())
+
+
+add_completions(main, "chdisp")
 
 
 @main.command("list")
