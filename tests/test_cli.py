@@ -1,3 +1,4 @@
+from click.shell_completion import ShellComplete
 from click.testing import CliRunner
 
 from chdisp import config, displays
@@ -281,3 +282,36 @@ def test_completions_command(tmp_path, monkeypatch):
     assert res.output.strip() == str(tmp_path / "data" / "bash-completion" / "completions" / "chdisp")
     assert invoke(main, ["completions", "-s", "zsh", "-i"]).exit_code != 0
     assert invoke(main, ["completions", "-s", "bash", "-i", "-o", str(out)]).exit_code != 0
+
+
+def complete(args, incomplete=""):
+    items = ShellComplete(main, {}, "chdisp", "").get_completions(args, incomplete)
+    return {i.value: i.help for i in items}
+
+
+def test_complete_profile(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "conf"))
+    monkeypatch.delenv("CHDISP_CONFIG", raising=False)
+    assert complete(["apply"]) == {}
+    assert not (tmp_path / "conf").exists()
+
+    doc = config.load_document(tmp_path / "none")
+    config.ensure_example_profiles(doc)
+    config.save_document(tmp_path / "conf" / "chdisp" / "config.toml", doc)
+    assert complete(["apply"]) == {
+        "projector": "external north of built-in",
+        "side-by-side": "external east of built-in",
+    }
+    assert list(complete(["apply"], "p")) == ["projector"]
+    assert complete(["apply", "projector"]) == {}
+
+    other = tmp_path / "other.toml"
+    other.write_text('[profile.solo]\nanchor = "built-in"\n')
+    assert complete(["--config", str(other), "apply"]) == {"solo": "only built-in"}
+    monkeypatch.setenv("CHDISP_CONFIG", str(other))
+    assert list(complete(["apply"])) == ["solo"]
+
+    other.write_text("not [valid toml")
+    assert complete(["apply"]) == {}
+    other.write_text("[profile.no-anchor]\n")
+    assert complete(["apply"]) == {}

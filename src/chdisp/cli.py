@@ -1,4 +1,5 @@
 import click
+from click.shell_completion import CompletionItem
 
 from . import config, displays, layout
 from .completions import add_completions
@@ -101,8 +102,34 @@ def config_cmd(ctx: click.Context, dry_run: bool) -> None:
     click.echo(f"Wrote {path}")
 
 
+def complete_profile(
+    ctx: click.Context, param: click.Parameter, incomplete: str
+) -> list[CompletionItem]:
+    """The configured profiles, for shell completion."""
+    try:
+        # click does not run main() to complete, so ctx.obj is not set
+        path = config.resolve_config_path(ctx.find_root().params.get("config_path"))
+        profiles = config.parse_profiles(config.load_document(path))
+        return [
+            CompletionItem(name, help=_describe_profile(profile))
+            for name, profile in sorted(profiles.items())
+            if name.startswith(incomplete)
+        ]
+    except Exception:  # a traceback would garble the command line being typed
+        return []
+
+
+def _describe_profile(profile: config.Profile) -> str:
+    placed = [
+        f"{name} {d.gravity} of {d.relative_to}"
+        for name, d in profile.displays.items()
+        if name != profile.anchor
+    ]
+    return " ".join((", ".join(placed) or f"only {profile.anchor}").split())
+
+
 @main.command("apply")
-@click.argument("profile_name", required=False)
+@click.argument("profile_name", required=False, shell_complete=complete_profile)
 @click.option(
     "--dry-run", is_flag=True, help="Print the xrandr command without running it."
 )

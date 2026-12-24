@@ -14,3 +14,6 @@ chdisp completions -s zsh -o ~/.zfunc/_chdisp
 
 For zsh, put =fpath+=~/.zfunc= before =compinit= in =~/.zshrc=.  An existing
 file is only overwritten with =-f/--force=.
+
+Besides commands and options, this completes the profiles in the configuration
+file for =chdisp apply=.
