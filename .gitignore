@@ -20,3 +20,4 @@ build
 .beads-credential-key
 .beads/proxieddb/
 uv.lock
+.python-version
